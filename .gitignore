@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+data/weekly_local.log
+_work/*.tgz
+
+# 從臉書存下的人物照不公開
+site/assets/img/people/*.jpg
+site/assets/img/people/*.png
+site/assets/img/people/*.webp
+
+# 爬取、摘要與資料產生程式只留在本機，不上傳
+scripts/
+tests/
+_work/*.py
+.github/workflows/weekly-crawl.yml
+.github/workflows/stats-daily.yml

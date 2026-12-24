@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MAD ARCHIVE — MADWORKS 頻道影片資料庫</title>
+<meta name="description" content="MADWORKS YouTube 頻道非官方影片資料庫：700 部影片的作品、人物、工具與技法全解析。">
+<meta name="theme-color" content="#0a0a0a">
+<meta property="og:title" content="MAD ARCHIVE — MADWORKS 頻道影片資料庫">
+<meta property="og:description" content="鋼彈模型、戰鎚、GK、民用車……依作品種類、技法、工具與人物，找到 MADWORKS 的每一部影片。">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://i.ytimg.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div id="intro" aria-hidden="true"><div class="intro-logo"><span>M</span><span>A</span><span>D</span></div></div>
+
+<header id="nav">
+  <a class="brand" href="#/" aria-label="MAD ARCHIVE 首頁"><b>MAD</b><i>ARCHIVE</i></a>
+  <nav class="menu">
+    <a href="#/" data-nav="home">首頁</a>
+    <a href="#/works" data-nav="works">作品</a>
+    <a href="#/techniques" data-nav="techniques">技法</a>
+    <a href="#/tools" data-nav="tools">工具</a>
+    <a href="#/people" data-nav="people">人物</a>
+    <a href="#/shorts" data-nav="shorts">Shorts</a>
+    <a href="#/stats" data-nav="stats">數據</a>
+  </nav>
+  <form class="search" id="searchForm" role="search">
+    <button type="button" class="search-toggle" aria-label="搜尋">
+      <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <input id="searchInput" type="search" placeholder="作品、技法、工具、人物…" autocomplete="off" aria-label="搜尋影片">
+  </form>
+</header>
+
+<main id="app" tabindex="-1"><div class="boot"><div class="spinner"></div></div></main>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <article class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></article>
+</div>
+
+<footer id="footer">
+  <div class="foot-brand"><b>MAD</b><i>ARCHIVE</i></div>
+  <p>本站為 <a href="https://www.youtube.com/@MADWORKS01" target="_blank" rel="noopener">MADWORKS YouTube 頻道</a> 的<strong>非官方</strong>粉絲影片資料庫，與 MADWORKS 官方無關。影片、縮圖與商標之權利屬原權利人；工具資訊請以 <a href="https://www.madworks.tw/" target="_blank" rel="noopener">MADWORKS 官網</a> 為準。</p>
+  <p class="foot-meta" id="footMeta"></p>
+</footer>
+
+<div id="tip" class="tip" hidden></div>
+<script src="assets/app.js" defer></script>
+</body>
+</html>
