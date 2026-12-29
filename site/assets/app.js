@@ -4,7 +4,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const app = $("#app");
-  const S = { db: null, byId: {}, cat: {}, tech: {}, tool: {}, ppl: {}, base: null, baseHash: "#/", portrait: {}, cover: {} };
+  const S = { db: null, byId: Object.create(null), cat: Object.create(null), tech: Object.create(null), tool: Object.create(null), ppl: Object.create(null), base: null, cover: {} };
 
   /* ---------------- utils ---------------- */
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -27,8 +27,8 @@
   const thumb = (id, q = "hqdefault") => `https://i.ytimg.com/vi/${id}/${q}.jpg`;
   const ytUrl = (v) => (v.sh ? `https://www.youtube.com/shorts/${v.i}` : `https://www.youtube.com/watch?v=${v.i}`);
   const tc = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-  const img = (id, q = "hqdefault", alt = "", cls = "") =>
-    `<img ${cls ? `class="${cls}"` : ""} src="${thumb(id, q)}" ${q !== "hqdefault" ? `data-fb="${thumb(id)}"` : ""} alt="${esc(alt)}" loading="lazy" decoding="async">`;
+  const img = (id, q = "hqdefault", alt = "") =>
+    `<img src="${thumb(id, q)}" ${q !== "hqdefault" ? `data-fb="${thumb(id)}"` : ""} alt="${esc(alt)}" loading="lazy" decoding="async">`;
   function splitTitle(t) {
     t = (t || "").replace(/^\s*[(\[（【]\s*english subtitles[^)\]）】]*[)\]）】]\s*/i, "").replace(/^\[必看\]/, "").trim();
     let kick = "", main = t;
@@ -39,17 +39,23 @@
     return { kick, main };
   }
   const ids2v = (ids) => (ids || []).map((i) => S.byId[i]).filter(Boolean);
-  const sortV = (vs, mode) => {
-    const a = vs.slice();
-    if (mode === "views") a.sort((x, y) => y.v - x.v);
-    else if (mode === "old") a.sort((x, y) => (x.d || "").replace("約", "").localeCompare((y.d || "").replace("約", "")));
-    else a.sort((x, y) => (y.d || "").replace("約", "").localeCompare((x.d || "").replace("約", "")));
-    return a;
-  };
+  const day = (v) => (v.d || "").replace("約", "");
+  const sortV = (vs, mode) => vs.slice().sort(
+    mode === "views" ? (x, y) => y.v - x.v
+    : mode === "old" ? (x, y) => day(x).localeCompare(day(y))
+    : (x, y) => day(y).localeCompare(day(x)));
+  const searchHash = (q) => "#/search?q=" + encodeURIComponent(q);
   const hot = (v) => v.v >= 100000;
   const tryStore = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } };
 
   /* ---------------- components ---------------- */
+  const PLAY = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>`;
+  const SORTS = [["new", "最新"], ["views", "最熱門"], ["old", "最早"]];
+  const seg = (attr, opts) => `<div class="seg" data-${attr}>${opts.map(([v, label], i) => `<button data-v="${v}"${i ? "" : ' class="on"'}>${label}</button>`).join("")}</div>`;
+  const kindOpts = (st) => [["all", `全部 ${st.count}`], ["long", `長片 ${st.long}`], ["short", `Shorts ${st.shorts}`]];
+  const videoGrid = (sorts, kinds) => `<div class="toolbar">${seg("sort", sorts)}${seg("kind", kinds)}</div><div class="grid" id="vgrid"></div><div id="sgrid"></div>`;
+  // 單選按鈕群：切換 .on 並回傳所選的 data-v
+  const onPick = (sel, fn) => { const bs = $$(sel); bs.forEach((b) => b.addEventListener("click", () => { bs.forEach((x) => x.classList.toggle("on", x === b)); fn(b.dataset.v); })); };
   function card(v) {
     if (v.sh) return scard(v);
     const { kick, main } = splitTitle(v.t);
@@ -72,14 +78,15 @@
     return `<section class="row"><div class="row-head"><h3>${esc(title)}</h3>${en ? `<span class="en">${esc(en)}</span>` : ""}${link ? `<a href="${link}">瀏覽全部 ›</a>` : ""}</div>
       <button class="arrow l" aria-label="向左">‹</button><div class="track">${inner}</div><button class="arrow r" aria-label="向右">›</button></section>`;
   }
-  function bars(pairs, map, base, max) {
+  function bars(pairs, map, base) {
     if (!pairs || !pairs.length) return `<p class="empty" style="padding:0">—</p>`;
-    max = max || Math.max(...pairs.map((p) => p[1]));
+    const max = Math.max(...pairs.map((p) => p[1]));
     return `<div class="bars">${pairs.map(([slug, n]) => {
       const e = map[slug]; if (!e) return "";
       return `<div class="bar"><a class="lbl" href="#/${base}/${slug}" title="${esc(e.name)}">${esc(e.name)}</a><div class="trk"><div class="fil" style="--w:${Math.max(4, (100 * n) / max)}%"></div></div><span class="val">${n}</span></div>`;
     }).join("")}</div>`;
   }
+  const panel = (title, ...args) => `<div class="panel"><h4>${title}</h4>${bars(...args)}</div>`;
   const chipLinks = (pairs, map, base) => (pairs || []).filter(([s]) => map[s]).map(([s, n]) => `<a class="chip" href="#/${base}/${s}">${esc(map[s].name)}<small>${n}</small></a>`).join("");
   /* 角色紋章：以向量圖呈現人物（不使用真人照片）；若網站擁有者自行放入 p.img 則改用該圖 */
   const ICONS = {
@@ -119,7 +126,7 @@
       <text class="et" x="200" y="440" text-anchor="middle" font-family="Bebas Neue,Barlow Condensed,sans-serif" font-size="28" letter-spacing="5" fill="#fff" fill-opacity=".85"${p.en.length > 15 ? ' textLength="300" lengthAdjust="spacingAndGlyphs"' : ""}>${esc(p.en)}</text>
       <text class="et" x="200" y="468" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-size="13" letter-spacing="5" fill="${c}">${esc(p.role)}</text></svg>`;
   }
-  // 人物主視覺：使用者自備照片 → 影片作品截圖（附角色紋章徽記）→ 角色紋章
+  // 人物主視覺：影片作品截圖（附角色紋章徽記）→ 使用者自備照片 → 角色紋章
   const portraitHTML = (p) => (p.work_img ? `<img class="wimg" src="${esc(p.work_img)}" alt="${esc(p.name)}的作品" loading="lazy" style="object-position:${p.work_pos ?? 50}% 50%"><span class="wbadge">${emblem(p, true)}</span>`
     : p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">`
     : emblem(p));
@@ -135,11 +142,9 @@
     db.techniques.forEach((c) => (S.tech[c.slug] = c));
     db.tools.forEach((c) => (S.tool[c.slug] = c));
     db.people.forEach((c) => (S.ppl[c.slug] = c));
-    // 每個人物、工具挑一張不重複的代表縮圖（以長片為主）
+    // 每個工具、作品種類、技法挑一張不重複的代表縮圖（以長片為主）
     const used = new Set();
     const pick = (list) => { const l = ids2v(list).filter((v) => !v.sh); const v = l.find((v) => !used.has(v.i)) || l[0] || ids2v(list)[0]; if (v) used.add(v.i); return v && v.i; };
-    db.people.forEach((p) => (S.portrait[p.slug] = pick(p.top)));
-    used.clear();
     [...db.tools.filter((t) => t.flagship), ...db.tools.filter((t) => !t.flagship)].forEach((t) => (S.cover["tool:" + t.slug] = pick(t.top)));
     used.clear();
     [...db.categories, ...db.techniques].forEach((c) => (S.cover[c.slug] = pick(c.top)));
@@ -159,12 +164,12 @@
         <h1 class="bb-title">${esc(main)}</h1>
         <div class="bb-meta">${hot(v) ? `<span class="hot">熱門影片</span>` : ""}<span>${esc(year(v))}</span>${v.du ? `<span>${durMin(v.du)}</span>` : ""}${v.se && v.se !== "其他單元" ? `<span class="box">${esc(v.se)}</span>` : ""}<span>${fmtViews(v.v)}次觀看</span></div>
         <p class="bb-desc">${esc(v.s)}</p>
-        <div class="bb-actions"><a class="btn btn-play" href="#/video/${v.i}?play=1"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>播放</a><a class="btn btn-ghost" href="#/video/${v.i}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>詳細資訊</a></div></div></div>`;
+        <div class="bb-actions"><a class="btn btn-play" href="#/video/${v.i}?play=1">${PLAY}播放</a><a class="btn btn-ghost" href="#/video/${v.i}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6M12 7.5v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>詳細資訊</a></div></div></div>`;
     }).join("");
-    const pRow = (slug, title) => { const p = S.ppl[slug]; return p ? row(title || p.name + "的作品", p.en, ids2v(p.top).filter((v) => !v.sh).concat(ids2v(p.ids).filter((v) => !v.sh && !p.top.includes(v.i))).slice(0, 18), `#/person/${slug}`) : ""; };
-    const tRow = (slug, title) => { const t = S.tech[slug]; return t ? row(title || t.name, t.en, sortV(ids2v(t.ids).filter((v) => !v.sh), "new").slice(0, 18), `#/technique/${slug}`) : ""; };
+    const pRow = (slug, title) => { const p = S.ppl[slug]; return p ? row(title, p.en, ids2v(p.top).filter((v) => !v.sh).concat(ids2v(p.ids).filter((v) => !v.sh && !p.top.includes(v.i))).slice(0, 18), `#/person/${slug}`) : ""; };
+    const tRow = (slug, title) => { const t = S.tech[slug]; return t ? row(title, t.en, sortV(ids2v(t.ids).filter((v) => !v.sh), "new").slice(0, 18), `#/technique/${slug}`) : ""; };
     const cRow = (slug, title) => { const c = S.cat[slug]; return c ? row(title || c.name, c.en, sortV(ids2v(c.ids).filter((v) => !v.sh), "views").slice(0, 18), `#/category/${slug}`) : ""; };
-    const seRow = (name, title, en) => { const s = db.series.find((x) => x.name === name); return s ? row(title, en, ids2v(s.ids).slice(0, 18), `#/search?q=${encodeURIComponent(name.replace(/（.*/, ""))}`) : ""; };
+    const seRow = (name, title, en) => { const s = db.series.find((x) => x.name === name); return s ? row(title, en, ids2v(s.ids).slice(0, 18), searchHash(name.replace(/（.*/, ""))) : ""; };
     const c = m.counts;
     return `<div class="billboard">${slides}<div class="bb-dots">${feat.map((_, i) => `<button class="${i ? "" : "on"}" data-go="${i}" aria-label="第 ${i + 1} 部"></button>`).join("")}</div></div>
       <div class="rows">
@@ -206,43 +211,39 @@
 
   function entityGridPage(kind, e, extra) {
     // kind: category | technique
-    const all = ids2v(e.ids);
     const cover = S.cover[e.slug] || e.top[0];
     const st = e.stats;
     return `<div class="ehero"><div class="bg">${cover ? img(cover, "maxresdefault") : ""}</div><div class="big-en">${esc(e.en)}</div>
       <div><div class="kicker">${esc(kind === "category" ? "作品種類 ・ " + e.group : "技法 ・ " + e.group)}</div><h1>${esc(e.name)}</h1><p class="desc">${esc(e.desc)}</p>
       <div class="stats"><div><b data-count="${st.long}">0</b><span>長片</span></div><div><b data-count="${st.shorts}">0</b><span>SHORTS</span></div><div><b>${fmtViews(st.views)}</b><span>總觀看</span></div><div><b>${esc(st.first.slice(0, 4))}–${esc(st.last.slice(0, 4))}</b><span>登場期間</span></div></div></div></div>
       <section class="section"><div class="side-grid reveal">${extra}</div>
-      <div class="toolbar"><div class="seg" data-sort><button data-v="new" class="on">最新</button><button data-v="views">最熱門</button><button data-v="old">最早</button></div>
-      <div class="seg" data-kind><button data-v="all" class="on">全部 ${all.length}</button><button data-v="long">長片 ${st.long}</button><button data-v="short">Shorts ${st.shorts}</button></div></div>
-      <div class="grid" id="vgrid"></div><div id="sgrid"></div></section>`;
+      ${videoGrid(SORTS, kindOpts(st))}</section>`;
   }
-  function wireGrid(vs) {
-    let sort = "new", kind = "all";
+  function wireGrid(vs, sort = "new") {
+    let kind = "all";
     const draw = () => {
       const l = sortV(vs.filter((v) => kind === "all" || (kind === "short" ? v.sh : !v.sh)), sort);
-      const g = $("#vgrid"), sg = $("#sgrid"); if (!g) return;
       const longs = l.filter((v) => !v.sh), shorts = l.filter((v) => v.sh);
-      g.innerHTML = longs.map(card).join("");
-      if (sg) sg.innerHTML = shorts.length ? `<div class="sec-title" style="margin-top:${longs.length ? 40 : 0}px"><h2>Shorts</h2><span class="en">${shorts.length} CLIPS</span></div><div class="sgrid">${shorts.map(scard).join("")}</div>` : "";
+      $("#vgrid").innerHTML = longs.map(card).join("");
+      $("#sgrid").innerHTML = shorts.length ? `<div class="sec-title" style="margin-top:${longs.length ? 40 : 0}px"><h2>Shorts</h2><span class="en">${shorts.length} CLIPS</span></div><div class="sgrid">${shorts.map(scard).join("")}</div>` : "";
     };
-    $$("[data-sort] button").forEach((b) => b.addEventListener("click", () => { $$("[data-sort] button").forEach((x) => x.classList.toggle("on", x === b)); sort = b.dataset.v; draw(); }));
-    $$("[data-kind] button").forEach((b) => b.addEventListener("click", () => { $$("[data-kind] button").forEach((x) => x.classList.toggle("on", x === b)); kind = b.dataset.v; draw(); }));
+    onPick("[data-sort] button", (v) => { sort = v; draw(); });
+    onPick("[data-kind] button", (v) => { kind = v; draw(); });
     draw();
   }
   function pageCategory(slug) {
     const c = S.cat[slug]; if (!c) return notFound();
-    const extra = `<div class="panel"><h4>常見技法</h4>${bars(c.techs, S.tech, "technique")}</div><div class="panel"><h4>常用工具</h4>${bars(c.tools.filter(([s]) => !S.tool[s]?.generic).slice(0, 6), S.tool, "tool")}</div><div class="panel"><h4>主要製作者</h4>${bars(c.people, S.ppl, "person")}</div>`;
+    const extra = panel("常見技法", c.techs, S.tech, "technique") + panel("常用工具", c.tools.filter(([s]) => !S.tool[s]?.generic).slice(0, 6), S.tool, "tool") + panel("主要製作者", c.people, S.ppl, "person");
     return { html: entityGridPage("category", c, extra), after: () => wireGrid(ids2v(c.ids)) };
   }
   function pageTechnique(slug) {
     const t = S.tech[slug]; if (!t) return notFound();
-    const extra = `<div class="panel"><h4>搭配工具</h4>${bars(t.tools.filter(([s]) => !S.tool[s]?.generic).slice(0, 7), S.tool, "tool")}</div><div class="panel"><h4>拿手的人</h4>${bars(t.people, S.ppl, "person")}</div><div class="panel"><h4>常見作品種類</h4>${bars(t.cats, S.cat, "category")}</div>`;
+    const extra = panel("搭配工具", t.tools.filter(([s]) => !S.tool[s]?.generic).slice(0, 7), S.tool, "tool") + panel("拿手的人", t.people, S.ppl, "person") + panel("常見作品種類", t.cats, S.cat, "category");
     return { html: entityGridPage("technique", t, extra), after: () => wireGrid(ids2v(t.ids)) };
   }
-  function tileGroups(list, groups, base, groupKey = "group") {
+  function tileGroups(list, groups, base) {
     return groups.map((g) => {
-      const items = list.filter((x) => x[groupKey] === g.name && x.ids.length);
+      const items = list.filter((x) => x.group === g.name && x.ids.length);
       if (!items.length) return "";
       return `<div class="group-title reveal"><h2>${esc(g.name)}</h2><span class="en">${esc(g.en || "")}</span></div><div class="tiles reveal">${items.map((x) => `<a class="tile" href="#/${base}/${x.slug}">${S.cover[x.slug] ? img(S.cover[x.slug], "hqdefault") : ""}<span class="count">${x.stats.count}<small>部</small></span><span class="en">${esc(x.en)}</span><h3>${esc(x.name)}</h3><p>${esc(x.desc)}</p></a>`).join("")}</div>`;
     }).join("");
@@ -282,7 +283,6 @@
   function pageTool(slug) {
     const t = S.tool[slug]; if (!t) return notFound();
     const st = t.stats;
-    const vs = ids2v(t.ids);
     const groupName = (S.db.tool_groups.find((g) => g.slug === t.group) || {}).name || "";
     const specs = [["類別", groupName], ...t.specs];
     const cov = S.cover["tool:" + slug];
@@ -301,11 +301,10 @@
         <dl class="specs reveal">${specs.map(([k, v]) => `<div class="spec"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
         <p class="note">規格整理自 MADWORKS 官網與影片說明欄；實際規格與售價請以官網為準。</p></section>
       <section class="pp-sec"><div class="label reveal">IN ACTION</div><h2 class="reveal">實戰用途</h2>
-        <div class="side-grid reveal" style="margin:0"><div class="panel"><h4>拿來做什麼技法</h4>${bars(t.techs, S.tech, "technique")}</div><div class="panel"><h4>誰在用</h4>${bars(t.people, S.ppl, "person")}</div><div class="panel"><h4>用在哪些作品</h4>${bars(t.cats, S.cat, "category")}</div></div></section>
+        <div class="side-grid reveal" style="margin:0">${panel("拿來做什麼技法", t.techs, S.tech, "technique")}${panel("誰在用", t.people, S.ppl, "person")}${panel("用在哪些作品", t.cats, S.cat, "category")}</div></section>
       <section class="pp-sec" id="vids"><div class="label reveal">VIDEOS</div><h2 class="reveal">登場影片</h2>
-        <div class="toolbar"><div class="seg" data-sort><button data-v="views" class="on">最熱門</button><button data-v="new">最新</button><button data-v="old">最早</button></div><div class="seg" data-kind><button data-v="all" class="on">全部</button><button data-v="long">長片</button><button data-v="short">Shorts</button></div></div>
-        <div class="grid" id="vgrid"></div><div id="sgrid"></div></section>`;
-    return { html, after: () => { wireGrid(vs); $("[data-sort] button[data-v=views]").click(); } };
+        ${videoGrid([SORTS[1], SORTS[0], SORTS[2]], [["all", "全部"], ["long", "長片"], ["short", "Shorts"]])}</section>`;
+    return { html, after: () => wireGrid(ids2v(t.ids), "views") };
   }
 
   /* people */
@@ -323,7 +322,7 @@
     if (!gs.length) return "";
     return `<section class="section"><div class="group-title reveal"><h2>來賓名錄</h2><span class="en">GUEST DIRECTORY</span></div>
       <p class="g-intro reveal">在影片裡出現過、但登場次數較少的老師、模友與合作夥伴，共 ${gs.length} 位。點選即可看他出現的影片。</p>
-      <div class="guests reveal">${gs.map((g) => { const v = S.byId[g.ids[0]]; return `<a class="guest" href="#/search?q=${encodeURIComponent(g.name.replace(/\s+/g, " ").split(" ")[0])}">
+      <div class="guests reveal">${gs.map((g) => { const v = S.byId[g.ids[0]]; return `<a class="guest" href="${searchHash(g.name.split(/\s+/)[0])}">
         <span class="gthumb">${v ? img(v.i) : ""}</span><span class="gtx"><b>${esc(g.name)}</b><small>${esc(g.role)}</small></span><span class="gn">${g.ids.length}<small>部</small></span></a>`; }).join("")}</div></section>`;
   }
   function radar(skills) {
@@ -331,14 +330,14 @@
     const pt = (i, r) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
     const rings = [0.25, 0.5, 0.75, 1].map((k) => `<polygon class="grid-l" points="${skills.map((_, i) => pt(i, R * k).join(",")).join(" ")}"/>`).join("");
     const axes = skills.map((_, i) => `<line class="axis" x1="${cx}" y1="${cy}" x2="${pt(i, R)[0]}" y2="${pt(i, R)[1]}"/>`).join("");
-    const area = skills.map((s, i) => pt(i, R * Math.max(0.06, s.val / 100)).join(",")).join(" ");
+    const pts = skills.map((s, i) => pt(i, R * Math.max(0.06, s.val / 100)));
     const labels = skills.map((s, i) => { const [x, y] = pt(i, R + 24); const anc = Math.abs(x - cx) < 5 ? "middle" : x > cx ? "start" : "end"; return `<text x="${x}" y="${y}" text-anchor="${anc}" dominant-baseline="middle">${esc(s.name)}</text><text class="v" x="${x}" y="${y + 15}" text-anchor="${anc}" dominant-baseline="middle">${s.val}</text>`; }).join("");
-    const dots = skills.map((s, i) => { const [x, y] = pt(i, R * Math.max(0.06, s.val / 100)); return `<circle class="dot" cx="${x}" cy="${y}" r="3"/>`; }).join("");
-    return `<svg viewBox="0 0 340 340" role="img" aria-label="技能分佈雷達圖">${rings}${axes}<polygon class="area" points="${area}"/>${dots}${labels}</svg>`;
+    const dots = pts.map(([x, y]) => `<circle class="dot" cx="${x}" cy="${y}" r="3"/>`).join("");
+    return `<svg viewBox="0 0 340 340" role="img" aria-label="技能分佈雷達圖">${rings}${axes}<polygon class="area" points="${pts.join(" ")}"/>${dots}${labels}</svg>`;
   }
   function pagePerson(slug) {
     const p = S.ppl[slug]; if (!p) return notFound();
-    const st = p.stats, vs = ids2v(p.ids);
+    const st = p.stats;
     const topV = ids2v(p.top);
     const html = `<div class="ch" style="--pc:${p.color}"><div class="bigname">${esc(p.en)}</div><div class="slash"></div>
       <div class="portrait${p.work_img ? " works" : ""}">${portraitHTML(p)}${!p.work_img ? (p.img && p.img_note ? `<span class="pnote">照片：${esc(p.img_note)}</span>` : "") : p.work_note ? `<a class="pnote" href="#/video/${esc(p.work_src)}${p.work_t ? "?t=" + p.work_t : ""}">影片截圖：${esc(p.work_note)}${p.work_t ? "（" + tc(p.work_t) + "）" : ""} ›</a>` : ""}</div>
@@ -346,9 +345,9 @@
         ${p.aka.length ? `<div class="aka chips">${p.aka.map((a) => `<span class="chip">${esc(a)}</span>`).join("")}</div>` : ""}
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ""}<p class="bio">${esc(p.bio)}</p>
         <div class="stats"><div><b data-count="${st.count}">0</b><span>登場影片</span></div><div><b>${fmtViews(st.views)}</b><span>總觀看</span></div><div><b>${esc(st.first.slice(0, 4))}</b><span>首次登場</span></div></div>
-        <div class="bb-actions">${topV[0] ? `<a class="btn btn-play" href="#/video/${topV[0].i}?play=1"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>看最熱門的一集</a>` : ""}</div></div></div>
+        <div class="bb-actions">${topV[0] ? `<a class="btn btn-play" href="#/video/${topV[0].i}?play=1">${PLAY}看最熱門的一集</a>` : ""}</div></div></div>
       <section class="pp-sec" style="--pc:${p.color}"><div class="label reveal">SKILL ANALYSIS</div><h2 class="reveal">技能分析</h2>
-        <div class="skills-wrap reveal"><div class="radar">${radar(p.skills)}</div><div><div class="panel"><h4>最常出現的技法（影片數）</h4>${bars(p.techs, S.tech, "technique")}</div>
+        <div class="skills-wrap reveal"><div class="radar">${radar(p.skills)}</div><div>${panel("最常出現的技法（影片數）", p.techs, S.tech, "technique")}
         <p class="note">依登場影片的技法標記統計，數值為各技法大類相對於最強項的比例。</p></div></div></section>
       ${p.quotes.length ? `<section class="pp-sec" style="--pc:${p.color}"><div class="label reveal">QUOTES</div><h2 class="reveal">經典台詞</h2><div class="quotes">${p.quotes.map((q) => { const v = S.byId[q.id]; return `<figure class="quote reveal" style="margin:0"><q>${esc(q.q)}</q><a href="#/video/${q.id}?play=1${q.t ? "&t=" + q.t : ""}"><span class="qplay">▶ ${q.t ? tc(q.t) : "播放"}</span>出自：${esc(splitTitle(v.t).main)} ›</a></figure>`; }).join("")}</div><p class="note">台詞逐字取自影片畫面上的字幕，點選可直接從那一句開始播放。</p></section>` : ""}
       ${p.works.length ? `<section class="pp-sec"><div class="label reveal">SIGNATURE WORKS</div><h2 class="reveal">代表作品</h2><div class="works reveal">${p.works.map((w) => `<a class="work" href="#/video/${w.id}">${img(w.id)}<span>${esc(w.name)}</span></a>`).join("")}</div></section>` : ""}
@@ -356,8 +355,8 @@
       <section class="pp-sec"><div class="label reveal">LOADOUT ・ PARTNERS</div><h2 class="reveal">常用工具與搭檔</h2>
         <div class="side-grid reveal"><div class="panel"><h4>常用工具</h4><div class="chips">${chipLinks(p.tools, S.tool, "tool")}</div></div>
         <div class="panel"><h4>最常同台</h4><div class="partners">${(p.partners || []).filter(([s]) => S.ppl[s]).map(([s, n]) => { const q = S.ppl[s]; return `<a class="partner" href="#/person/${s}">${miniFace(q)}${esc(q.name)}<small>${n}</small></a>`; }).join("")}</div></div></div></section>
-      <section class="pp-sec" id="vids"><div class="label">ALL APPEARANCES</div><h2>全部登場影片</h2><div class="toolbar"><div class="seg" data-sort><button data-v="new" class="on">最新</button><button data-v="views">最熱門</button><button data-v="old">最早</button></div><div class="seg" data-kind><button data-v="all" class="on">全部 ${vs.length}</button><button data-v="long">長片 ${st.long}</button><button data-v="short">Shorts ${st.shorts}</button></div></div><div class="grid" id="vgrid"></div><div id="sgrid"></div></section>`;
-    return { html, after: () => wireGrid(vs) };
+      <section class="pp-sec" id="vids"><div class="label">ALL APPEARANCES</div><h2>全部登場影片</h2>${videoGrid(SORTS, kindOpts(st))}</section>`;
+    return { html, after: () => wireGrid(ids2v(p.ids)) };
   }
 
   /* shorts */
@@ -366,12 +365,12 @@
     const kinds = [...new Set(shorts.map((v) => v.k).filter(Boolean))];
     const html = `<div class="page"><div class="page-head"><div class="kicker">SHORTS</div><h1>Shorts 短片</h1><p>${shorts.length} 支直式短片：技巧示範、作品精華、產品介紹與 MAD 日常搞笑。</p></div>
       <section class="section" style="padding-top:0"><div class="toolbar"><div class="chips" data-k><button class="chip on" data-v="">全部 <small>${shorts.length}</small></button>${kinds.map((k) => `<button class="chip" data-v="${esc(k)}">${esc(k)} <small>${shorts.filter((v) => v.k === k).length}</small></button>`).join("")}</div><span class="sp"></span>
-      <div class="seg" data-sort><button data-v="new" class="on">最新</button><button data-v="views">最熱門</button></div></div><div class="sgrid" id="sg"></div></section></div>`;
+      ${seg("sort", SORTS.slice(0, 2))}</div><div class="sgrid" id="sg"></div></section></div>`;
     const after = () => {
       let k = "", sort = "new";
       const draw = () => { $("#sg").innerHTML = (sort === "views" ? sortV(shorts, "views") : shorts).filter((v) => !k || v.k === k).map(scard).join(""); };
-      $$("[data-k] .chip").forEach((b) => b.addEventListener("click", () => { $$("[data-k] .chip").forEach((x) => x.classList.toggle("on", x === b)); k = b.dataset.v; draw(); }));
-      $$("[data-sort] button").forEach((b) => b.addEventListener("click", () => { $$("[data-sort] button").forEach((x) => x.classList.toggle("on", x === b)); sort = b.dataset.v; draw(); }));
+      onPick("[data-k] .chip", (v) => { k = v; draw(); });
+      onPick("[data-sort] button", (v) => { sort = v; draw(); });
       draw();
     };
     return { html, after };
@@ -394,10 +393,10 @@
       <section class="section reveal"><div class="sec-title"><h2>各年度長片總觀看</h2><span class="en">VIEWS BY UPLOAD YEAR</span></div>${col(yvp, vmax, fmtViews, " 次")}${tbl(["上架年份", "總觀看"], yvp, fmtNum)}</section>
       <section class="section reveal"><div class="side-grid">
         <div class="panel"><h4>單元影片數</h4><div class="bars">${ser.map((s) => `<div class="bar"><span class="lbl" title="${esc(s.name)}">${esc(s.name)}</span><div class="trk"><div class="fil" style="--w:${(100 * s.ids.length) / smax}%"></div></div><span class="val">${s.ids.length}</span></div>`).join("")}</div></div>
-        <div class="panel"><h4>技法出現次數</h4>${bars(named(db.techniques).slice(0, 14), S.tech, "technique")}</div>
-        <div class="panel"><h4>作品種類影片數</h4>${bars(named(db.categories).slice(0, 14), S.cat, "category")}</div>
-        <div class="panel"><h4>最常登場的具名工具</h4>${bars(named(db.tools.filter((t) => !t.generic)).slice(0, 14), S.tool, "tool")}</div>
-        <div class="panel"><h4>人物登場影片數</h4>${bars(named(db.people).slice(0, 14), S.ppl, "person")}</div></div></section></div>`;
+        ${panel("技法出現次數", named(db.techniques).slice(0, 14), S.tech, "technique")}
+        ${panel("作品種類影片數", named(db.categories).slice(0, 14), S.cat, "category")}
+        ${panel("最常登場的具名工具", named(db.tools.filter((t) => !t.generic)).slice(0, 14), S.tool, "tool")}
+        ${panel("人物登場影片數", named(db.people).slice(0, 14), S.ppl, "person")}</div></section></div>`;
     return { html };
   }
 
@@ -413,8 +412,9 @@
       res = all.filter((v) => terms.every((t) => hay(v).includes(t)));
       const score = (v) => terms.reduce((a, t) => a + (v.t.toLowerCase().includes(t) ? 3 : 0), 0) + Math.log10(v.v + 10);
       res.sort((a, b) => score(b) - score(a));
-      const match = (e) => terms.some((t) => [e.name, e.en, ...(e.aka || []), e.model || ""].join(" ").toLowerCase().includes(t));
-      const E = [...S.db.people.filter(match).map((e) => ["person", e]), ...S.db.tools.filter((e) => e.ids.length && match(e)).map((e) => ["tool", e]), ...S.db.techniques.filter(match).map((e) => ["technique", e]), ...S.db.categories.filter(match).map((e) => ["category", e])];
+      const hits = ([, e]) => { const names = [e.name, e.en, ...(e.aka || []), e.model || ""].join(" ").toLowerCase(); return terms.filter((t) => names.includes(t)).length; };
+      const E = [...S.db.people.map((e) => ["person", e]), ...S.db.tools.filter((e) => e.ids.length).map((e) => ["tool", e]), ...S.db.techniques.map((e) => ["technique", e]), ...S.db.categories.map((e) => ["category", e])]
+        .filter(hits).sort((a, b) => hits(b) - hits(a)); // 符合越多詞的越前面
       ents = E.length ? `<div class="chips" style="margin-bottom:26px">${E.slice(0, 16).map(([b, e]) => `<a class="chip" href="#/${b}/${e.slug}">${{ person: "人物", tool: "工具", technique: "技法", category: "作品" }[b]}・${esc(e.name)}</a>`).join("")}</div>` : "";
     } else res = sortV(all.filter((v) => !v.sh), "new");
     const longs = res.filter((v) => !v.sh), shorts = res.filter((v) => v.sh);
@@ -424,7 +424,7 @@
       <section class="section">${ents}<div class="grid">${longs.slice(0, 240).map(card).join("")}</div>${longs.length > 240 ? `<p class="empty">只列出前 240 筆，請輸入更精確的關鍵字。</p>` : ""}
       ${shorts.length ? `<div class="sec-title" style="margin-top:34px"><h2>Shorts</h2></div><div class="sgrid">${shorts.slice(0, 120).map(scard).join("")}</div>` : ""}
       ${q && !res.length ? `<p class="empty">找不到符合的影片，換個關鍵字試試。</p>` : ""}</section></div>`;
-    return { html, after: () => { const i = $("#bigSearch"); i.addEventListener("input", debounce(() => { history.replaceState(null, "", "#/search?q=" + encodeURIComponent(i.value)); render(true); }, 320)); if (!matchMedia("(hover:none)").matches) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } };
+    return { html, after: () => { const i = $("#bigSearch"); i.addEventListener("input", debounce(() => { history.replaceState(null, "", searchHash(i.value)); render(true); }, 320)); if (!matchMedia("(hover:none)").matches) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } };
   }
   function notFound() { return `<div class="page"><div class="page-head"><div class="kicker">404</div><h1>找不到這一頁</h1><p><a class="btn btn-red" href="#/">回首頁</a></p></div></div>`; }
 
@@ -447,7 +447,7 @@
     box.innerHTML = `<button class="m-close" data-close aria-label="關閉">✕</button>
       <div class="m-media${v.sh ? " vertical" : ""}">${v.sh ? `<img src="${thumb(v.i, "oardefault")}" data-fb="${thumb(v.i)}" alt="" style="object-fit:contain">` : img(v.i, "maxresdefault", main)}
         <div class="m-head"><div class="kick">${esc(v.sh ? "SHORTS" : kick || v.se || "")}</div><h2 id="modalTitle">${esc(main)}</h2>
-        <div class="acts"><button class="btn btn-play" data-play><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z"/></svg>播放</button><a class="btn btn-ghost" href="${ytUrl(v)}${start ? (v.sh ? "" : "&t=" + start + "s") : ""}" target="_blank" rel="noopener">在 YouTube 開啟 ↗</a></div></div></div>
+        <div class="acts"><button class="btn btn-play" data-play>${PLAY}播放</button><a class="btn btn-ghost" href="${ytUrl(v)}${start ? (v.sh ? "" : "&t=" + start + "s") : ""}" target="_blank" rel="noopener">在 YouTube 開啟 ↗</a></div></div></div>
       <div class="m-body"><div><div class="m-meta">${hot(v) ? `<span class="hot">熱門影片</span>` : ""}<span>${esc((v.d || "").replace("約", "約 "))}</span>${v.du ? `<span>${durMin(v.du)}</span>` : ""}<span class="box">${esc(v.se)}</span>${v.a ? `<span class="box" style="border-color:#ffb3b6;color:#ffb3b6">自動解析</span>` : ""}</div>
         <p class="m-sum">${esc(v.s || "（尚無摘要）")}</p>${v.no ? `<p class="m-notes">備註：${esc(v.no)}</p>` : ""}</div>
         <aside class="m-side"><dl><dt>製作者／登場</dt><dd>${link(v.m, S.ppl, "person")}</dd><dt>作品種類</dt><dd>${link(v.c, S.cat, "category")}</dd><dt>觀看・喜歡</dt><dd>${fmtNum(v.v)} 次${v.l ? "・" + fmtNum(v.l) + " 個喜歡" : ""}<small class="asof">更新於 ${esc(v.sa || S.db.meta.stats_at || S.db.meta.built)}</small></dd><dt>完整標題</dt><dd style="color:#999;font-size:12px">${esc(v.t)}</dd></dl></aside></div>
@@ -466,7 +466,7 @@
   function closeModal(nav = true) {
     const modal = $("#modal"); if (modal.hidden) return;
     modal.hidden = true; $(".modal-box", modal).innerHTML = ""; document.body.style.overflow = "";
-    if (nav) { if (S.cameFromBase) history.back(); else location.hash = S.baseHash; }
+    if (nav) { if (S.backable === location.hash) history.back(); else location.hash = S.base; }
   }
 
   /* ---------------- router ---------------- */
@@ -483,13 +483,13 @@
     switch (a) {
       case undefined: out = { html: pageHome(), after: afterHome }; break;
       case "works": out = pageWorks(); break;
-      case "category": out = pageCategory(decodeURIComponent(b || "")); break;
+      case "category": out = pageCategory(b); break;
       case "techniques": out = pageTechniques(); break;
-      case "technique": out = pageTechnique(decodeURIComponent(b || "")); break;
+      case "technique": out = pageTechnique(b); break;
       case "tools": out = pageTools(); break;
-      case "tool": out = pageTool(decodeURIComponent(b || "")); break;
+      case "tool": out = pageTool(b); break;
       case "people": out = pageRoster(); break;
-      case "person": out = pagePerson(decodeURIComponent(b || "")); break;
+      case "person": out = pagePerson(b); break;
       case "shorts": out = pageShorts(); break;
       case "stats": out = pageStats(); break;
       case "search": out = pageSearch(r.params.get("q")); break;
@@ -507,16 +507,17 @@
     document.title = (ent ? ent.name + " — " : titles[a] ? titles[a] + " — " : "") + "MAD ARCHIVE";
   }
   function render(keepScroll) {
+    if (!S.db) return; // 資料載入後會再呼叫一次
     const r = parse();
     if (r.parts[0] === "video") {
-      if (!S.base) { S.baseHash = "#/"; renderBase({ parts: [], params: new URLSearchParams() }); S.base = "#/"; S.cameFromBase = false; }
+      if (!S.base) { renderBase({ parts: [], params: new URLSearchParams() }); S.base = "#/"; }
       openVideo(r.parts[1], r.params.get("play") === "1", parseInt(r.params.get("t") || "0", 10) || 0);
       return;
     }
     closeModal(false);
     if (S.base === r.hash && keepScroll !== true) return; // 從影片視窗返回，保留原頁面
     const same = S.base && S.base.split("?")[0] === r.hash.split("?")[0] && r.parts[0] === "search";
-    S.base = r.hash; S.baseHash = r.hash;
+    S.base = r.hash;
     if (same && keepScroll === true) {
       // 搜尋即時更新：只換結果
       const q = r.params.get("q"); const out = pageSearch(q);
@@ -529,7 +530,8 @@
   }
   window.addEventListener("hashchange", () => {
     const r = parse();
-    if (r.parts[0] === "video" && S.base) S.cameFromBase = true;
+    // 只有直接從頁面開啟的影片，上一頁才是原頁面；從相似影片再開的不是
+    if (r.parts[0] === "video" && S.base) S.backable = $("#modal").hidden ? r.hash : null;
     render();
   });
 
@@ -558,17 +560,18 @@
   function debounce(f, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; }
 
   // 縮圖備援：maxres 不存在時 YouTube 會回 120x90 灰圖
-  document.addEventListener("load", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb && i.naturalWidth > 0 && i.naturalWidth <= 120) { i.src = i.dataset.fb; delete i.dataset.fb; } }, true);
-  document.addEventListener("error", (e) => { const i = e.target; if (i.tagName === "IMG" && i.dataset.fb) { i.src = i.dataset.fb; delete i.dataset.fb; } }, true);
+  const useFallback = (i) => { if (i.tagName === "IMG" && i.dataset.fb) { i.src = i.dataset.fb; delete i.dataset.fb; } };
+  document.addEventListener("load", ({ target: i }) => { if (i.naturalWidth > 0 && i.naturalWidth <= 120) useFallback(i); }, true);
+  document.addEventListener("error", (e) => useFallback(e.target), true);
 
   // 導覽列、搜尋、視窗
   const nav = $("#nav");
   addEventListener("scroll", () => nav.classList.toggle("solid", scrollY > 30), { passive: true });
   const sf = $("#searchForm"), si = $("#searchInput");
   $(".search-toggle").addEventListener("click", () => { sf.classList.toggle("open"); if (sf.classList.contains("open")) si.focus(); else if (si.value) go(); });
-  const go = () => { location.hash = "#/search?q=" + encodeURIComponent(si.value.trim()); };
+  const go = () => { location.hash = searchHash(si.value.trim()); };
   sf.addEventListener("submit", (e) => { e.preventDefault(); go(); si.blur(); });
-  si.addEventListener("input", debounce(() => { if (si.value.trim().length >= 1) { const h = "#/search?q=" + encodeURIComponent(si.value.trim()); if (parse().parts[0] === "search") { history.replaceState(null, "", h); render(true); const b = $("#bigSearch"); if (b) b.value = si.value; } else location.hash = h; } }, 350));
+  si.addEventListener("input", debounce(() => { if (si.value.trim()) { const h = searchHash(si.value.trim()); if (parse().parts[0] === "search") { history.replaceState(null, "", h); render(true); const b = $("#bigSearch"); if (b) b.value = si.value; } else location.hash = h; } }, 350));
   $("#modal").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeModal(); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); sf.classList.add("open"); si.focus(); } });
   document.addEventListener("click", (e) => { const a = e.target.closest("[data-scroll]"); if (a) { e.preventDefault(); document.getElementById(a.dataset.scroll)?.scrollIntoView({ behavior: "smooth" }); } });
