@@ -375,6 +375,20 @@ test.describe("影片視窗", () => {
     }
   });
 
+  test("標題不會從單字或引號中間切開", async ({ page }) => {
+    const risky = db.videos.filter((v) => /[a-z]-[a-z]|"[^"]*-[^"]*"/.test(v.t));
+    for (const v of risky) {
+      await page.goto(`#/video/${v.i}`);
+      await expect(dialog(page).locator(`a[href*="youtu"][href*="${v.i}"]`).first(), v.i).toBeVisible();
+      const title = squash(await dialog(page).getByRole("heading").first().innerText());
+      const at = squash(v.t).indexOf(title);
+      expect(at, v.i).toBeGreaterThanOrEqual(0);
+      const omitted = squash(v.t).slice(0, at);
+      expect(/[a-z]-$/.test(omitted) && /^[a-z]/.test(title), `${v.i} 從單字中間切開：${title}`).toBe(false);
+      expect(omitted.split('"').length % 2, `${v.i} 從引號中間切開：${title}`).toBe(1);
+    }
+  });
+
   test("按播放後在視窗內載入該影片的 YouTube 播放器", async ({ page }) => {
     const id = db.meta.top_long[0];
     await page.goto(`#/video/${id}`);

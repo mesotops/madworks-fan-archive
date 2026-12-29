@@ -32,7 +32,8 @@
   function splitTitle(t) {
     t = (t || "").replace(/^\s*[(\[（【]\s*english subtitles[^)\]）】]*[)\]）】]\s*/i, "").replace(/^\[必看\]/, "").trim();
     let kick = "", main = t;
-    const m = t.match(/^(MAD[^-－–—!！]{0,14}?|[^-－–—\s]{2,9})\s*[-－–—]\s*(.+)$/);
+    // 單字內（Out-of-Print）與引號內（"摩多Z-06…"）的連字號不是單元分隔
+    const m = t.match(/^(?![^-－–—]*[a-z]-[a-z])(MAD[^-－–—!！]{0,14}?|[^-－–—\s"]{2,9})\s*[-－–—]\s*(.+)$/);
     if (m && !/^[A-Z]{2,}$/.test(m[1])) { kick = m[1].trim(); main = m[2].trim(); }
     const cut = main.replace(/\s*(\||｜|#).*$/, "");
     if (cut.length >= 8) main = cut;
