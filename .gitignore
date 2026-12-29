@@ -16,3 +16,8 @@ tests/
 _work/*.py
 .github/workflows/weekly-crawl.yml
 .github/workflows/stats-daily.yml
+
+# 端對端測試
+node_modules/
+test-results/
+playwright-report/
